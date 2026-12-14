@@ -260,10 +260,14 @@ public partial class VirtualListViewHandler : IVirtualListViewHandler
 			var index = anchorState.Resolve(anchor, acceptedRows);
 			if (index >= 0 && !PlatformRestoreAnchor(index, anchor.Offset))
 			{
-				if (++attempts >= 3)
-					throw new InvalidOperationException("The native layout could not restore the accepted keyed anchor.");
-				PlatformAfterLayout(() => publish(Restore));
-				return;
+				// Restoring the anchor is a best-effort scroll correction. While rows keep resizing, or the user
+				// drags the scrollbar thumb (no scroll intent is recorded for it), the offset may never settle:
+				// give up after a few layouts instead of throwing from a native layout callback, which crashes the app.
+				if (++attempts < 3)
+				{
+					PlatformAfterLayout(() => publish(Restore));
+					return;
+				}
 			}
 			if (ReferenceEquals(pendingAnchor, anchor))
 				pendingAnchor = null;
