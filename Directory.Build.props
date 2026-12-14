@@ -1,5 +1,5 @@
 <Project>
 	<PropertyGroup>
-		<MauiVersion>10.0.120</MauiVersion>
+		<MauiVersion>10.0.130</MauiVersion>
 	</PropertyGroup>
 </Project>
