@@ -461,6 +461,9 @@ public partial class VirtualListViewHandler : ViewHandler<IVirtualListView, UICo
 			throw new InvalidOperationException("The owning dispatcher rejected anchor restoration.");
 	}
 
+	// Windows only for now: iOS / Mac Catalyst keep restoring the anchor during scrolls, as before.
+	bool PlatformIsUserScrolling() => false;
+
 	bool PlatformRestoreAnchor(int index, double offset)
 	{
 		PlatformView.LayoutIfNeeded();

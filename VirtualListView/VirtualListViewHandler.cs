@@ -257,6 +257,13 @@ public partial class VirtualListViewHandler : IVirtualListViewHandler
 		var attempts = 0;
 		void Restore()
 		{
+			// Never move the list under the user's hands: while they scroll, the anchor is stale anyway.
+			if (PlatformIsUserScrolling())
+			{
+				if (ReferenceEquals(pendingAnchor, anchor))
+					pendingAnchor = null;
+				return;
+			}
 			var index = anchorState.Resolve(anchor, acceptedRows);
 			if (index >= 0 && !PlatformRestoreAnchor(index, anchor.Offset))
 			{

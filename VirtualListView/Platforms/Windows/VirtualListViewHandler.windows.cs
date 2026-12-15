@@ -107,8 +107,13 @@ public partial class VirtualListViewHandler : ViewHandler<IVirtualListView, WGri
 		scrollViewer.ViewChanged += ScrollViewerViewChanged;
 		scrollViewer.DirectManipulationStarted += ScrollManipulationStarted;
 		scrollViewer.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(ScrollPointerWheelChanged), true);
-		scrollViewer.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ScrollPointerWheelChanged), true);
+		scrollViewer.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ScrollPointerPressed), true);
 		scrollViewer.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(ScrollKeyDown), true);
+		scrollViewer.DirectManipulationCompleted += ScrollManipulationCompleted;
+		pointerUpHandler ??= new PointerEventHandler(ScrollPointerUp); // one instance: RemoveHandler needs the same delegate
+		scrollViewer.AddHandler(UIElement.PointerReleasedEvent, pointerUpHandler, true);
+		scrollViewer.AddHandler(UIElement.PointerCaptureLostEvent, pointerUpHandler, true);
+		scrollViewer.AddHandler(UIElement.PointerCanceledEvent, pointerUpHandler, true);
 		itemsRepeater.LayoutUpdated += ItemsRepeaterLayoutUpdated;
 		refreshContainer.RefreshRequested += NativeRefreshRequested;
 		ConnectLifetime();
@@ -157,8 +162,13 @@ public partial class VirtualListViewHandler : ViewHandler<IVirtualListView, WGri
 		scrollViewer.ViewChanged -= ScrollViewerViewChanged;
 		scrollViewer.DirectManipulationStarted -= ScrollManipulationStarted;
 		scrollViewer.RemoveHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler(ScrollPointerWheelChanged));
-		scrollViewer.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ScrollPointerWheelChanged));
+		scrollViewer.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ScrollPointerPressed));
 		scrollViewer.RemoveHandler(UIElement.KeyDownEvent, new KeyEventHandler(ScrollKeyDown));
+		scrollViewer.DirectManipulationCompleted -= ScrollManipulationCompleted;
+		scrollViewer.RemoveHandler(UIElement.PointerReleasedEvent, pointerUpHandler);
+		scrollViewer.RemoveHandler(UIElement.PointerCaptureLostEvent, pointerUpHandler);
+		scrollViewer.RemoveHandler(UIElement.PointerCanceledEvent, pointerUpHandler);
+		pointerDown = manipulating = false;
 		itemsRepeater.LayoutUpdated -= ItemsRepeaterLayoutUpdated;
 		itemsRepeater.ItemsSource = null;
 		// WinUI rejects a null ItemTemplate, even after ItemsSource is cleared.
@@ -180,9 +190,54 @@ public partial class VirtualListViewHandler : ViewHandler<IVirtualListView, WGri
 		irSource?.Reset();
 	}
 
-	void ScrollManipulationStarted(object sender, object e) => RecordScrollIntent();
-	void ScrollPointerWheelChanged(object sender, PointerRoutedEventArgs e) => RecordScrollIntent();
-	void ScrollKeyDown(object sender, KeyRoutedEventArgs e) => RecordScrollIntent();
+	// The user is scrolling while a pointer is down in the list (a scrollbar thumb drag records no other input),
+	// during touch manipulation and its inertia, and shortly after a wheel or key scroll (smooth scrolling).
+	// Restoring the anchor then would fight the user: RestoreAnchor gives up instead.
+	const double ScrollInputQuietMilliseconds = 400;
+	bool pointerDown;
+	bool manipulating;
+	long lastScrollInput;
+	PointerEventHandler pointerUpHandler;
+
+	bool PlatformIsUserScrolling()
+		=> pointerDown || manipulating
+			|| (lastScrollInput != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastScrollInput).TotalMilliseconds < ScrollInputQuietMilliseconds);
+
+	void ScrollManipulationStarted(object sender, object e)
+	{
+		manipulating = true;
+		RecordScrollIntent();
+	}
+
+	void ScrollManipulationCompleted(object sender, object e)
+	{
+		manipulating = false;
+		lastScrollInput = System.Diagnostics.Stopwatch.GetTimestamp();
+	}
+
+	void ScrollPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+	{
+		lastScrollInput = System.Diagnostics.Stopwatch.GetTimestamp();
+		RecordScrollIntent();
+	}
+
+	void ScrollPointerPressed(object sender, PointerRoutedEventArgs e)
+	{
+		pointerDown = true;
+		RecordScrollIntent();
+	}
+
+	void ScrollPointerUp(object sender, PointerRoutedEventArgs e)
+	{
+		pointerDown = false;
+		lastScrollInput = System.Diagnostics.Stopwatch.GetTimestamp();
+	}
+
+	void ScrollKeyDown(object sender, KeyRoutedEventArgs e)
+	{
+		lastScrollInput = System.Diagnostics.Stopwatch.GetTimestamp();
+		RecordScrollIntent();
+	}
 
 	void PlatformApplyUpdates(KeyedUpdatePlan plan)
 	{

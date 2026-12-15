@@ -163,6 +163,9 @@ public partial class VirtualListViewHandler : ViewHandler<IVirtualListView, Fram
 		recyclerView.RequestLayout();
 	}
 
+	// Windows only for now: Android keeps restoring the anchor during scrolls, as before.
+	bool PlatformIsUserScrolling() => false;
+
 	bool PlatformRestoreAnchor(int index, double offset)
 	{
 		var pixels = checked((int)Math.Round(offset));
